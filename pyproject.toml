@@ -1,6 +1,6 @@
 [project]
 name = "device-registry"
-version = "0.2.0"
+version = "0.3.0"
 description = "Central server for scanner devices: registration and monitoring (training capstone)"
 requires-python = ">=3.11"
 

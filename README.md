@@ -12,6 +12,22 @@ knows which devices exist and which are online. The same repository is used from
 | 6 | Device list in a database; dashboard VM shows device status |
 | 7 | Lambda function that sorts uploads by city into the secure bucket; dashboard data; monitoring, runbook, final demo |
 
+## Prototype of the whole flow (laptop, no AWS)
+
+`sorter/` is the Lambda function of Day 7 and `dashboard/` the dashboard app of Days 6-7. Both are
+prewritten; participants deploy and read them. The demo runs the full flow with two folders in place
+of the landing and secure buckets:
+
+```powershell
+.\.venv\Scripts\python demo\run_demo.py     # then open http://127.0.0.1:8080
+```
+
+It registers six devices (one goes offline, one never sends a heartbeat), refuses a city that is
+not allowed, uploads scans and logs, adds three uploads a device should not make, sorts them
+(16 accepted, 3 quarantined) and shows the result on the dashboard. On AWS the same code runs as:
+`sorter.sorter.handler` for an S3 ObjectCreated event (`SECURE_BUCKET`, `ALLOWED_CITIES`), and the
+dashboard with `SECURE_BUCKET` and `REGISTRY_URL` on the dashboard VM with a read-only role.
+
 ## Requirements
 
 Python 3.11 or newer (FastAPI 0.165 needs at least 3.11). On Amazon Linux 2023:
@@ -76,6 +92,17 @@ The files go to `outbox/`, named exactly as they will be named in the landing bu
 ```text
 outbox/mumbai/scanner-008/2026-11-24/scan-090507-01.json
 outbox/mumbai/scanner-008/2026-11-24/log-090509.log
+```
+
+From Day 5 (v0.3.0), `--bucket <landing-bucket>` also uploads every file to S3 under the same key,
+with the AWS credentials of the environment (`AWS_PROFILE`); this option needs `boto3`
+(`pip install boto3`). A refused upload is printed and written to the device log as
+`upload refused: <error code>`, and the simulator then exits with code 2. `--server none` skips the
+registration and the heartbeats (upload only, no central server).
+
+```powershell
+$env:AWS_PROFILE = "scan-device"
+python simulator/scanner_sim.py --device-id scanner-007 --city pune --server none --bucket <landing-bucket>
 ```
 
 ## Endpoints
