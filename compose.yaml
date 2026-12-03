@@ -1,0 +1,84 @@
+# The scanner platform on one laptop: database, central server, dashboard and a sample scanner.
+#   cp .env.example .env        (then set POSTGRES_PASSWORD)
+#   docker compose up -d --build
+#   http://localhost:8000/devices   central server (registry API)
+#   http://localhost:8080           dashboard
+#   http://localhost:8081           adminer (look into the database; optional profile "tools")
+# Stands in for: db = RDS, registry = central server on EC2, dashboard = dashboard VM, scanner = a device.
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: registry
+      POSTGRES_USER: registry
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U registry -d registry"]
+      interval: 5s
+      retries: 10
+
+  registry:
+    build: .
+    image: device-registry:local
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      HEARTBEAT_TIMEOUT_SECONDS: ${HEARTBEAT_TIMEOUT_SECONDS:-120}
+      ALLOWED_CITIES: ${ALLOWED_CITIES:-pune,mumbai,delhi}
+      DATABASE_URL: postgresql://registry:${POSTGRES_PASSWORD}@db:5432/registry
+    ports:
+      - "8000:8000"
+    # Same check as the Dockerfile HEALTHCHECK, but every 5 s so that the services below start sooner.
+    healthcheck:
+      interval: 5s
+      retries: 10
+    depends_on:
+      db:
+        condition: service_healthy
+
+  dashboard:
+    image: device-registry:local
+    command: ["uvicorn", "dashboard.main:app", "--host", "0.0.0.0", "--port", "8080"]
+    environment:
+      REGISTRY_URL: http://registry:8000
+      SECURE_DIR: /tmp/secure
+    ports:
+      - "8080:8080"
+    # The image checks port 8000 (the registry); the dashboard listens on 8080.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 10s
+    depends_on:
+      registry:
+        condition: service_healthy
+
+  scanner:
+    image: device-registry:local
+    command:
+      - python
+      - simulator/scanner_sim.py
+      - --server=http://registry:8000
+      - --device-id=${SCANNER_ID:-scanner-007}
+      - --city=${SCANNER_CITY:-pune}
+      - --scans=${SCANNER_SCANS:-5}
+      - --interval=2
+      - --outbox=/tmp/outbox
+    depends_on:
+      registry:
+        condition: service_healthy
+    restart: "no"
+    healthcheck:
+      disable: true
+
+  adminer:
+    image: adminer:6
+    profiles: ["tools"]
+    ports:
+      - "8081:8080"
+    depends_on:
+      - db
+
+volumes:
+  db-data:

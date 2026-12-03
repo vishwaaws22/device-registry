@@ -15,6 +15,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 COPY simulator ./simulator
+COPY dashboard ./dashboard
+# Day 7: CSV registration tool and its sample file (docker compose exec registry python tools/register_csv.py data/devices.csv)
+COPY tools ./tools
+COPY data ./data
 
 # Run as an ordinary user, not root. UID 10001 must be able to write the mounted data directory.
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin registry \

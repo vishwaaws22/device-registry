@@ -16,8 +16,14 @@ from app.registry import Device, DeviceExists, DeviceUnknown, Registry
 from app.validation import RegistrationRejected, upload_prefix, validate_registration
 
 app = FastAPI(title="Device Registry", version=__version__)
-_data_dir = get_settings().data_dir
-registry = Registry(data_file=Path(_data_dir) / "devices.json" if _data_dir else None)
+_settings = get_settings()
+if _settings.database_url:
+    from app.db_registry import PgRegistry
+
+    registry: Registry | PgRegistry = PgRegistry(_settings.database_url)
+else:
+    _data_dir = _settings.data_dir
+    registry = Registry(data_file=Path(_data_dir) / "devices.json" if _data_dir else None)
 
 
 class Registration(BaseModel):
@@ -51,7 +57,10 @@ def _view(device: Device) -> DeviceView:
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    storage = str(registry.data_file) if registry.data_file else "memory"
+    if isinstance(registry, Registry):
+        storage = str(registry.data_file) if registry.data_file else "memory"
+    else:
+        storage = "postgresql"
     env = get_settings().app_env
     return {"status": "ok", "version": __version__, "env": env, "storage": storage}
 
