@@ -1,18 +1,38 @@
-# Device registry, Phase 1: one service, devices from data/devices.csv (no database).
-#   docker compose up -d --build                      start the registry on http://localhost:8000
+# Device registry, Phase 2: the registry and its PostgreSQL database.
+#   cp .env.example .env  and set your own POSTGRES_PASSWORD first
+#   docker compose up -d --build                           start db, then the registry (http://localhost:8000)
 #   docker compose --profile test run --rm registry-test   run the tests in a container
 services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: registry
+      POSTGRES_USER: registry
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U registry -d registry"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
   registry:
     build:
       context: ./services/registry
       target: runtime
-    image: device-registry:phase1
+    image: device-registry:phase2
     ports:
       - "8000:8000"
     environment:
-      DEVICES_CSV: /data/devices.csv
+      DATABASE_URL: postgresql://registry:${POSTGRES_PASSWORD}@db:5432/registry
+      SEED_CSV: /data/devices.csv
     volumes:
       - ./data:/data:ro
+    depends_on:
+      db:
+        condition: service_healthy
     restart: unless-stopped
 
   registry-test:
@@ -20,3 +40,6 @@ services:
       context: ./services/registry
       target: test
     profiles: ["test"]
+
+volumes:
+  db-data:

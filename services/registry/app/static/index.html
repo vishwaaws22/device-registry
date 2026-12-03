@@ -7,6 +7,12 @@
   <style>
     body { font-family: system-ui, sans-serif; margin: 2rem; color: #1f2933; }
     h1 { margin-bottom: 0.25rem; }
+    form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; padding: 1rem; background: #f5f7fa; border-radius: 0.5rem; max-width: 52rem; }
+    label { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.2rem; }
+    input, select, button { font: inherit; padding: 0.35rem 0.5rem; }
+    button { background: #2563eb; color: #fff; border: 0; border-radius: 0.3rem; cursor: pointer; }
+    #message { min-height: 1.5rem; margin: 0.5rem 0; }
+    .ok { color: #1f7a3d; } .error { color: #c53030; }
     .summary span { display: inline-block; margin-right: 1rem; padding: 0.25rem 0.75rem; border-radius: 1rem; background: #eef2f7; }
     table { border-collapse: collapse; margin-top: 1rem; min-width: 40rem; }
     th, td { text-align: left; padding: 0.4rem 0.8rem; border-bottom: 1px solid #d9e2ec; }
@@ -16,24 +22,64 @@
 </head>
 <body>
   <h1>Device registry</h1>
-  <p>Phase 1: devices read from <code>data/devices.csv</code>.</p>
+  <p>Phase 2: devices stored in PostgreSQL.</p>
+
+  <h2>Register a device</h2>
+  <form id="register">
+    <label>Device number <input name="device_number" placeholder="D-026" required></label>
+    <label>Device name <input name="device_name" placeholder="scanner-pune-06" required></label>
+    <label>IP address <input name="ip_address" placeholder="10.20.1.16" required></label>
+    <label>Health status
+      <select name="health_status">
+        <option>healthy</option><option>degraded</option><option>offline</option>
+      </select>
+    </label>
+    <button type="submit">Register</button>
+  </form>
+  <div id="message"></div>
+
   <div class="summary" id="summary"></div>
   <table>
     <thead><tr><th>Number</th><th>Name</th><th>IP address</th><th>Health</th></tr></thead>
     <tbody id="devices"></tbody>
   </table>
+
   <script>
-    fetch("/api/devices").then(r => r.json()).then(devices => {
-      const counts = {};
-      document.getElementById("devices").innerHTML = devices.map(d => {
-        counts[d.health_status] = (counts[d.health_status] || 0) + 1;
-        return `<tr><td>${d.device_number}</td><td>${d.device_name}</td><td>${d.ip_address}</td>` +
-               `<td class="${d.health_status}">${d.health_status}</td></tr>`;
-      }).join("");
-      document.getElementById("summary").innerHTML =
-        `<span>${devices.length} devices</span>` +
-        Object.entries(counts).map(([k, v]) => `<span class="${k}">${v} ${k}</span>`).join("");
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+
+    function load() {
+      fetch("/api/devices").then(r => r.json()).then(devices => {
+        const counts = {};
+        document.getElementById("devices").innerHTML = devices.map(d => {
+          counts[d.health_status] = (counts[d.health_status] || 0) + 1;
+          return `<tr><td>${esc(d.device_number)}</td><td>${esc(d.device_name)}</td><td>${esc(d.ip_address)}</td>` +
+                 `<td class="${esc(d.health_status)}">${esc(d.health_status)}</td></tr>`;
+        }).join("");
+        document.getElementById("summary").innerHTML =
+          `<span>${devices.length} devices</span>` +
+          Object.entries(counts).map(([k, v]) => `<span class="${esc(k)}">${v} ${esc(k)}</span>`).join("");
+      });
+    }
+
+    document.getElementById("register").addEventListener("submit", async event => {
+      event.preventDefault();
+      const message = document.getElementById("message");
+      const body = Object.fromEntries(new FormData(event.target));
+      const r = await fetch("/api/devices", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+      const data = await r.json();
+      if (r.status === 201) {
+        message.className = "ok";
+        message.textContent = `Registered ${data.device_number}.`;
+        event.target.reset();
+        load();
+      } else {
+        message.className = "error";
+        message.textContent = typeof data.detail === "string" ? data.detail
+          : data.detail.map(e => `${e.loc[e.loc.length - 1]}: ${e.msg}`).join("; ");
+      }
     });
+
+    load();
   </script>
 </body>
 </html>
