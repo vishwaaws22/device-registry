@@ -1,0 +1,22 @@
+# Device registry, Phase 1: one service, devices from data/devices.csv (no database).
+#   docker compose up -d --build                      start the registry on http://localhost:8000
+#   docker compose --profile test run --rm registry-test   run the tests in a container
+services:
+  registry:
+    build:
+      context: ./services/registry
+      target: runtime
+    image: device-registry:phase1
+    ports:
+      - "8000:8000"
+    environment:
+      DEVICES_CSV: /data/devices.csv
+    volumes:
+      - ./data:/data:ro
+    restart: unless-stopped
+
+  registry-test:
+    build:
+      context: ./services/registry
+      target: test
+    profiles: ["test"]

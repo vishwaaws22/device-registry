@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Device registry</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; color: #1f2933; }
+    h1 { margin-bottom: 0.25rem; }
+    .summary span { display: inline-block; margin-right: 1rem; padding: 0.25rem 0.75rem; border-radius: 1rem; background: #eef2f7; }
+    table { border-collapse: collapse; margin-top: 1rem; min-width: 40rem; }
+    th, td { text-align: left; padding: 0.4rem 0.8rem; border-bottom: 1px solid #d9e2ec; }
+    th { background: #f5f7fa; }
+    .healthy { color: #1f7a3d; } .degraded { color: #b7791f; } .offline { color: #c53030; }
+  </style>
+</head>
+<body>
+  <h1>Device registry</h1>
+  <p>Phase 1: devices read from <code>data/devices.csv</code>.</p>
+  <div class="summary" id="summary"></div>
+  <table>
+    <thead><tr><th>Number</th><th>Name</th><th>IP address</th><th>Health</th></tr></thead>
+    <tbody id="devices"></tbody>
+  </table>
+  <script>
+    fetch("/api/devices").then(r => r.json()).then(devices => {
+      const counts = {};
+      document.getElementById("devices").innerHTML = devices.map(d => {
+        counts[d.health_status] = (counts[d.health_status] || 0) + 1;
+        return `<tr><td>${d.device_number}</td><td>${d.device_name}</td><td>${d.ip_address}</td>` +
+               `<td class="${d.health_status}">${d.health_status}</td></tr>`;
+      }).join("");
+      document.getElementById("summary").innerHTML =
+        `<span>${devices.length} devices</span>` +
+        Object.entries(counts).map(([k, v]) => `<span class="${k}">${v} ${k}</span>`).join("");
+    });
+  </script>
+</body>
+</html>
