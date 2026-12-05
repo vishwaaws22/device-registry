@@ -1,0 +1,52 @@
+name: deploy
+# Deploys the device registry to the EC2 host the self-hosted runner lives on.
+# Runs on a push to dev, and only when the commit message contains "deploy".
+on:
+  push:
+    branches: [dev]
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: contains(github.event.head_commit.message, 'deploy')
+    runs-on: [self-hosted, docker]
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the image
+        run: docker compose build registry
+
+      - name: Log in to Docker Hub
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: printf '%s' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+
+      - name: Push the image
+        run: docker compose push registry
+
+      - name: Start the stack
+        run: docker compose up -d
+
+      - name: Wait for /health
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/health; then
+              echo
+              echo "healthy after $i tries"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose ps
+          docker compose logs --tail 30 registry
+          exit 1
+
+      - name: Log out of Docker Hub
+        if: always()
+        run: docker logout
