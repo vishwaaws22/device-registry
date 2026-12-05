@@ -1,0 +1,21 @@
+name: runner-check
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: [self-hosted, docker]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Where am I running
+        run: |
+          echo "runner: $RUNNER_NAME"
+          hostname
+          whoami
+          docker version --format 'Docker {{.Server.Version}}'
+          docker compose version
+      - name: What did I get
+        run: |
+          git log --oneline -3
+          ls
