@@ -9,3 +9,7 @@ Every push to `dev` runs `.github/workflows/runner-check.yml` on the self-hosted
 
 A push to `dev` whose commit message contains "deploy" runs `.github/workflows/deploy.yaml` on `VM01`:
 build, push `<hub-user>/device-registry:v2` to Docker Hub, `docker compose up -d`, check `/health` on port 8000.
+
+## Rollback
+
+Every deploy pushes `<hub-user>/device-registry:<commit-sha>`. To go back, run the deploy workflow by hand (Actions > deploy > Run workflow) with the SHA of a release that worked.
