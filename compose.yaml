@@ -22,7 +22,7 @@ services:
     build:
       context: ./services/registry
       target: runtime
-    image: ${DOCKERHUB_USERNAME:-local}/device-registry:v2
+    image: ${DOCKERHUB_USERNAME:-local}/device-registry:${IMAGE_TAG:-v2}
     ports:
       - "8000:8000"
     environment:

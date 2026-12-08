@@ -1,25 +1,33 @@
 name: deploy
-# Deploys the device registry to the EC2 host the self-hosted runner lives on.
-# Runs on a push to dev, and only when the commit message contains "deploy".
 on:
   push:
     branches: [dev]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Image tag to roll back to (a commit SHA that was deployed)"
+        required: true
 
 concurrency:
   group: deploy-dev
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
-    if: contains(github.event.head_commit.message, 'deploy')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'deploy')
     runs-on: [self-hosted, docker]
     env:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+      IMAGE_TAG: ${{ inputs.image_tag || github.sha }}
     steps:
       - uses: actions/checkout@v5
 
       - name: Build the image
+        if: github.event_name == 'push'
         run: docker compose build registry
 
       - name: Log in to Docker Hub
@@ -28,7 +36,12 @@ jobs:
         run: printf '%s' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
 
       - name: Push the image
+        if: github.event_name == 'push'
         run: docker compose push registry
+
+      - name: Pull the image (rollback)
+        if: github.event_name == 'workflow_dispatch'
+        run: docker compose pull registry
 
       - name: Start the stack
         run: docker compose up -d
@@ -37,9 +50,7 @@ jobs:
         run: |
           for i in $(seq 1 30); do
             if curl -fsS http://localhost:8000/health; then
-              echo
-              echo "healthy after $i tries"
-              exit 0
+              echo; echo "healthy after $i tries, image tag $IMAGE_TAG"; exit 0
             fi
             sleep 2
           done
